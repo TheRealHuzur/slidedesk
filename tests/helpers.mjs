@@ -24,7 +24,21 @@ export function ablageFiles(dir = join(ROOT, 'tests/ablage')) {
   return out;
 }
 
-export async function seed(page, files, { reset = true } = {}) {
+/** Leere Speicherdatei, wie sie „Neue Speicherdatei anlegen“ erzeugt. */
+export const EMPTY = { version: 1, seminars: [], pause: { slides: [], interval: 15 }, settings: { dwell: 5, mode: 'mirror' } };
+
+/** Speicherdatei der Demo-Ablage schreiben; ein Text wird unveraendert uebernommen, null entfernt sie. */
+export async function seedData(page, data = EMPTY) {
+  await page.evaluate(async (text) => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo-speicher', { create: true });
+    if (text === null) { await dir.removeEntry('slidedesk.json').catch(() => {}); return; }
+    const w = await (await dir.getFileHandle('slidedesk.json', { create: true })).createWritable();
+    await w.write(text); await w.close();
+  }, data === null || typeof data === 'string' ? data : JSON.stringify(data));
+}
+
+/** PDFs in die Demo-Ablage legen, dazu eine Speicherdatei (Vorgabe: leer). */
+export async function seed(page, files, { reset = true, data = EMPTY } = {}) {
   await page.evaluate(async ({ files, reset }) => {
     const opfs = await navigator.storage.getDirectory();
     if (reset) { try { await opfs.removeEntry('demo-ablage', { recursive: true }); } catch {} }
@@ -39,13 +53,13 @@ export async function seed(page, files, { reset = true } = {}) {
       await w.write(bin); await w.close();
     }
   }, { files, reset });
+  await seedData(page, data);
 }
 
 export async function readData(page) {
   return page.evaluate(async () => {
     const opfs = await navigator.storage.getDirectory();
-    const root = await opfs.getDirectoryHandle('demo-ablage');
-    const dir = await root.getDirectoryHandle('SlideDESK');
+    const dir = await opfs.getDirectoryHandle('demo-speicher');
     const f = await (await dir.getFileHandle('slidedesk.json')).getFile();
     return JSON.parse(await f.text());
   });

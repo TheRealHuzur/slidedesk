@@ -52,7 +52,7 @@ try {
     seminars: [{ id: 'old', name: 'Bestehendes Seminar', items: [], hotkeys: {}, pause: null, protocols: [], custom: 'behalten' }],
     pause: { slides: [], interval: 15 }, settings: { dwell: 5, mode: 'mirror' },
   };
-  await seed(page, [['SlideDESK/slidedesk.json', Buffer.from(JSON.stringify(data)).toString('base64')]]);
+  await seed(page, [], { data });
   await page.reload();
   assert.match(await page.title(), /Vorherige/);
   assert.ok(await page.evaluate((key) => caches.has(key), previous));

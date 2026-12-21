@@ -2,7 +2,8 @@
 
 import { h, toast, fmtDate, fmtDuration, fileTitle, slideKey, debounce } from './util.js';
 import {
-  Store, newSeminar, storedRoot, permissionState, requestPermission, pickRoot, fsSupported, isDemo,
+  Store, newSeminar, storedRoot, storedDataDir, permissionState, requestPermission, pickRoot, pickDataDir,
+  rememberDataDir, isOldDataPlace, createDataFile, fsSupported, isDemo,
   relPath, listDir, findPdfs,
 } from './store.js';
 import { PdfLibrary } from './pdfs.js';
@@ -12,7 +13,7 @@ import { linksPanel } from './links.js';
 
 const d = document;
 const $app = d.getElementById('app');
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 
 // ---------- Theme ----------
 function getTheme() { try { return localStorage.getItem('sd-theme') || 'dark'; } catch { return 'dark'; } }
@@ -76,16 +77,26 @@ class App {
       navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker', e));
     }
     if (!fsSupported() && !isDemo()) return this.renderUnsupported();
+    window.addEventListener('focus', () => this.checkExternal());
+    return this.start();
+  }
+
+  /** Naechster noetiger Schritt: Ablage waehlen, Speicherordner waehlen, Zugriff bestaetigen oder oeffnen. */
+  async start(pickedDir = null) {
     const root = await storedRoot();
     if (!root) return this.renderWelcome();
-    const perm = await permissionState(root).catch(() => 'prompt');
-    if (perm === 'granted') return this.open(root);
-    this.renderReconnect(root);
+    const dir = pickedDir || await storedDataDir();
+    if (!dir) return this.renderChooseData(root);
+    const locked = [];
+    for (const f of [root, dir]) if (await permissionState(f).catch(() => 'prompt') !== 'granted') locked.push(f);
+    if (locked.length) return this.renderReconnect(root, dir, locked);
+    return this.open(root, dir);
   }
 
   // ----- Startbildschirme -----
   renderShellless(...content) {
-    $app.replaceChildren(h(d, 'div.welcome', h(d, 'div.welcome-box', h(d, 'div.welcome-logo', logo()), ...content)));
+    this.store = null; // keine Pruefung im Hintergrund, solange kein Stand geladen ist
+    $app.replaceChildren(h(d, 'div.welcome', h(d, 'div.welcome-box', h(d, 'div.welcome-logo', logo()), ...content, h(d, 'p.welcome-version', `Version ${VERSION}`))));
   }
 
   renderUnsupported() {
@@ -97,42 +108,97 @@ class App {
   renderWelcome(err) {
     this.renderShellless(
       h(d, 'h1', 'PDFs präsentieren, wie sie in deiner Ablage liegen'),
-      h(d, 'p', 'Gib SlideDESK einmal den Oberordner frei, in dem deine Seminarunterlagen liegen, zum Beispiel „Operatives Geschäft“ in deinem Google Drive. Alle Unterordner bleiben, wie sie sind.'),
-      h(d, 'p.muted', 'SlideDESK legt darin einen kleinen Ordner „SlideDESK“ mit einer Speicherdatei für Seminare und Einstellungen an. PDFs werden nur gelesen, nie verändert.'),
+      h(d, 'p', 'Gib SlideDESK einmal den Oberordner frei, in dem deine Seminarunterlagen liegen, zum Beispiel „03 - Operatives Geschäft“ in deinem Google Drive. Alle Unterordner bleiben, wie sie sind.'),
+      h(d, 'p.muted', 'PDFs werden nur gelesen, nie verändert. Im zweiten Schritt wählst du den Ordner mit der Speicherdatei für Seminare und Einstellungen.'),
       err ? h(d, 'p.error', err) : null,
       h(d, 'div.welcome-actions', btn('Ablage freigeben', () => this.choose(), 'primary big'),
         h(d, 'a.btn.big.ghost', { href: 'hilfe.html', target: '_blank', rel: 'noopener' }, 'Anleitung lesen')));
   }
 
-  renderReconnect(root) {
+  renderChooseData(root, err) {
+    this.renderShellless(
+      h(d, 'h1', 'Speicherordner freigeben'),
+      h(d, 'p', 'Die Speicherdatei slidedesk.json mit deinen Seminaren und Einstellungen liegt getrennt von den Seminarunterlagen. Wähle den Ordner, in dem sie liegt:'),
+      h(d, 'p', h(d, 'strong', 'Wissen und Werkzeug › 04 - Infrastruktur › Apps › SlideDESK')),
+      h(d, 'p.muted', `Deine PDF-Ablage „${root.name}“ bleibt, wie sie ist. Die Freigabe ist auf jedem Gerät einmal nötig.`),
+      err ? h(d, 'p.error', err) : null,
+      h(d, 'div.welcome-actions', btn('Speicherordner wählen', () => this.chooseData(root), 'primary big'),
+        h(d, 'a.btn.big.ghost', { href: 'hilfe.html#geraete', target: '_blank', rel: 'noopener' }, 'Anleitung lesen')));
+  }
+
+  renderReconnect(root, dir, locked) {
+    const names = locked.map((f) => `„${f.name}“`).join(' und ');
     this.renderShellless(
       h(d, 'h1', 'Willkommen zurück'),
-      h(d, 'p', `Bitte den Zugriff auf deine Ablage „${root.name}“ bestätigen.`),
+      h(d, 'p', `Bitte den Zugriff auf ${names} bestätigen.`),
       h(d, 'p.muted', 'Tipp: Wenn der Browser „Bei jedem Besuch zulassen“ anbietet, entfällt dieser Schritt künftig.'),
       h(d, 'div.welcome-actions',
         btn('Zugriff bestätigen', async () => {
-          const p = await requestPermission(root).catch(() => 'denied');
-          if (p === 'granted') this.open(root); else this.renderReconnect(root);
+          // Fragt der Browser je Ordner einzeln, bleibt der zweite nach einem Klick eventuell offen; start() zeigt ihn dann erneut.
+          for (const f of locked) if (await requestPermission(f).catch(() => 'denied') !== 'granted') break;
+          this.start(dir);
         }, 'primary big'),
-        btn('Andere Ablage wählen', () => this.choose(), 'ghost')));
+        btn('Andere Ablage wählen', () => this.choose(), 'ghost'),
+        btn('Anderen Speicherordner wählen', () => this.chooseData(root), 'ghost')));
+  }
+
+  /** Speicherdatei fehlt, ist leer oder beschaedigt: anhalten statt mit leerem Stand zu starten. */
+  async renderDataProblem(root, dir, e) {
+    const known = isDemo() ? null : await storedDataDir();
+    const other = known && !(await known.isSameEntry(dir).catch(() => true));
+    const title = { missing: 'Speicherdatei nicht gefunden', empty: 'Speicherdatei ist leer', broken: 'Speicherdatei ist beschädigt' }[e.code] || 'Speicherdatei nicht lesbar';
+    this.renderShellless(
+      h(d, 'h1', title),
+      h(d, 'p.error', e.code === 'missing' ? `Im Ordner „${dir.name}“ liegt keine slidedesk.json.` : e.message),
+      h(d, 'p', 'SlideDESK ist deshalb nicht gestartet und hat nichts verändert.'),
+      h(d, 'p.muted', e.code === 'missing'
+        ? 'Prüfe, ob Google Drive läuft und fertig synchronisiert hat und ob es der richtige Ordner ist: Wissen und Werkzeug › 04 - Infrastruktur › Apps › SlideDESK.'
+        : 'Warte, bis Google Drive fertig synchronisiert hat, und prüfe dann erneut. Hilft das nicht, stelle auf drive.google.com über „Versionen verwalten“ eine frühere Fassung der Datei wieder her.'),
+      h(d, 'div.welcome-actions',
+        btn('Erneut prüfen', () => this.start(dir), 'primary big'),
+        isDemo() ? null : btn('Anderen Ordner wählen', () => this.chooseData(root), 'ghost'),
+        other ? btn('Zurück zum bisherigen Ordner', () => this.start(), 'ghost') : null,
+        e.code === 'missing' ? btn('Neue Speicherdatei anlegen', () => this.createData(root, dir), 'ghost') : null));
+  }
+
+  async createData(root, dir) {
+    const ok = await confirmBox('Neue Speicherdatei anlegen?', `SlideDESK legt in „${dir.name}“ eine leere slidedesk.json an und startet ohne Seminare. Hast du schon Seminare angelegt, brich ab und wähle den Ordner mit der vorhandenen Datei.`, 'Leer neu anfangen');
+    if (!ok) return;
+    try { await createDataFile(dir); } catch (e) { return this.renderDataProblem(root, dir, e); }
+    this.start(dir);
   }
 
   async choose() {
     try {
-      const root = await pickRoot();
-      await this.open(root);
+      await pickRoot();
     } catch (e) {
       if (e.name !== 'AbortError') this.renderWelcome('Die Ablage konnte nicht geöffnet werden: ' + e.message);
+      return;
     }
+    await this.start();
   }
 
-  async open(root) {
-    this.root = root;
-    this.store = new Store(root);
-    this.store.onError = (e) => toast(d, 'Speichern fehlgeschlagen: ' + e.message, 5000);
-    try { await this.store.load(); } catch (e) {
-      return this.renderWelcome('Die Speicherdatei konnte nicht gelesen werden: ' + e.message);
+  async chooseData(root) {
+    let dir;
+    try { dir = await pickDataDir(); } catch (e) {
+      if (e.name !== 'AbortError') this.renderChooseData(root, 'Der Ordner konnte nicht geöffnet werden: ' + e.message);
+      return;
     }
+    await this.start(dir);
+  }
+
+  async open(root, dir) {
+    if (await isOldDataPlace(root, dir)) {
+      return this.renderChooseData(root, `„${dir.name}“ gehört zur PDF-Ablage. Dort speichert SlideDESK nichts mehr.`);
+    }
+    const store = new Store(dir);
+    try { await store.load(); } catch (e) { return this.renderDataProblem(root, dir, e); }
+    await rememberDataDir(dir);
+    this.root = root;
+    this.store = store;
+    this.dataWarning = null;
+    store.onError = (e) => { if (this.store === store) this.warnData(e); };
+    store.onSaved = () => { if (this.store === store) this.warnData(null); };
     this.lib = new PdfLibrary(root);
     this.show = new Show({ store: this.store, lib: this.lib });
     this.launcher = new Launcher(this);
@@ -141,8 +207,6 @@ class App {
     const s = this.store.data.seminars;
     this.view = s.length ? { type: 'seminar', id: this.store.data.settings.lastSeminar && this.store.seminar(this.store.data.settings.lastSeminar) ? this.store.data.settings.lastSeminar : s[0].id } : { type: 'home' };
     this.renderShell();
-    if (this.store.loadWarning) toast(d, this.store.loadWarning, 6000);
-    window.addEventListener('focus', () => this.checkExternal());
     window.app = this; // fuer Tests und Fehlersuche
   }
 
@@ -164,19 +228,40 @@ class App {
         toast(d, 'Geänderte PDFs neu eingelesen.');
       }
     }
-    if (await this.store.changedElsewhere()) {
-      await this.store.load();
-      this.checks.clear();
-      if (this.view.type === 'seminar' && !this.store.seminar(this.view.id)) this.view = { type: 'home' };
-      this.renderShell();
-      toast(d, 'Änderungen von einem anderen Gerät geladen.');
-    }
+    const store = this.store;
+    if (!store) return;
+    try {
+      const changed = await store.changedElsewhere();
+      if (this.store !== store) return;
+      if (changed) {
+        const lost = store.unsaved;
+        await store.load();
+        this.warnData(null);
+        this.checks.clear();
+        if (this.view.type === 'seminar' && !store.seminar(this.view.id)) this.view = { type: 'home' };
+        this.renderShell();
+        toast(d, lost ? 'Stand von einem anderen Gerät geladen. Deine letzte, nicht gespeicherte Änderung bitte prüfen.' : 'Änderungen von einem anderen Gerät geladen.', lost ? 8000 : undefined);
+      } else if (store.unsaved) await store.save();
+      else this.warnData(null);
+    } catch (e) { if (this.store === store) this.warnData(e); }
+  }
+
+  /** Bleibender Hinweis, solange die Speicherdatei nicht benutzbar ist. */
+  warnData(e) {
+    this.dataWarning = e ? `${e.message} Änderungen werden gerade nicht gespeichert.` : null;
+    this.renderWarning();
+  }
+
+  renderWarning() {
+    this.warnEl?.replaceChildren(...(this.dataWarning
+      ? [h(d, 'span', this.dataWarning), btn('Erneut prüfen', () => this.checkExternal(), 'small')] : []));
   }
 
   // ----- Grundgeruest -----
   renderShell() {
     this.sideEl = h(d, 'aside.side');
     this.contentEl = h(d, 'main.content');
+    this.warnEl = h(d, 'div.data-warning', { role: 'alert' });
     $app.replaceChildren(
       h(d, 'header.topbar',
         logo(),
@@ -184,7 +269,9 @@ class App {
         h(d, 'span.spacer'),
         h(d, 'a.btn.small.ghost', { href: 'hilfe.html', target: '_blank', rel: 'noopener', title: 'Anleitung und Funktionsliste' }, 'Hilfe'),
         btn(getTheme() === 'dark' ? '☀' : '☾', (e) => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); e.target.textContent = getTheme() === 'dark' ? '☀' : '☾'; }, 'icon ghost', { title: 'Hell / Dunkel' })),
+      this.warnEl,
       h(d, 'div.layout', this.sideEl, this.contentEl));
+    this.renderWarning();
     this.renderSide();
     this.renderContent();
   }
@@ -815,9 +902,10 @@ class App {
         h(d, 'p.muted.small', 'Für „Zwei Bildschirme“ den Beamer unter Windows auf „Erweitern“ stellen (Win + P). SlideDESK legt die Folie dann selbst auf den Beamer und die Referentenansicht auf den Laptop. Beim ersten Mal fragt der Browser nach der Erlaubnis zur Fensterverwaltung und eventuell nach Pop-ups.')),
       h(d, 'section.card',
         h(d, 'div.card-head', h(d, 'h3', 'Ablage')),
-        h(d, 'p', `Freigegeben: „${this.root.name}“. Speicherdatei: ${this.root.name}/SlideDESK/slidedesk.json`),
-        h(d, 'p.muted.small', 'Liegt die Ablage in Google Drive für Desktop, ist die Speicherdatei automatisch auf allen Geräten gleich. Die Ordner mit Seminar-PDFs sollten offline verfügbar sein.'),
-        isDemo() ? null : h(d, 'div.row', btn('Andere Ablage wählen', () => this.choose(), 'small ghost'))),
+        h(d, 'p', `PDFs: „${this.root.name}“`),
+        h(d, 'p', `Speicherdatei: „${this.store.dir.name}/slidedesk.json“`),
+        h(d, 'p.muted.small', 'Liegen beide Ordner in Google Drive für Desktop, ist die Speicherdatei automatisch auf allen Geräten gleich. Der Speicherordner und die Ordner mit Seminar-PDFs sollten offline verfügbar sein.'),
+        isDemo() ? null : h(d, 'div.row', btn('Andere Ablage wählen', () => this.choose(), 'small ghost'), btn('Anderen Speicherordner wählen', () => this.chooseData(this.root), 'small ghost'))),
       h(d, 'section.card',
         h(d, 'div.card-head', h(d, 'h3', 'Offline und Installation')),
         h(d, 'p.muted.small', 'SlideDESK läuft nach dem ersten Aufruf auch ohne Internet. Optional lässt es sich über das Menü des Browsers als App installieren.'),

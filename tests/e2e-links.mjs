@@ -79,7 +79,7 @@ try {
   const laptop = await browser.newContext();
   const other = await laptop.newPage();
   await other.goto(BASE + '?ablage=demo');
-  await seed(other, [...ablageFiles(), ['SlideDESK/slidedesk.json', Buffer.from(JSON.stringify(disk)).toString('base64')]]);
+  await seed(other, ablageFiles(), { data: disk });
   await other.reload();
   await other.locator('.seminar-links .link-row').first().waitFor();
   assert.deepEqual(await names(other.locator('.seminar-links')), ['PICTURE Einstieg', 'Board mit Parametern']);
@@ -100,7 +100,7 @@ try {
   await page.evaluate(async () => {
     const app = window.app;
     await app.store.save();
-    const fh = await app.store.dataFile(false);
+    const fh = await app.store.dir.getFileHandle('slidedesk.json');
     const data = JSON.parse(await (await fh.getFile()).text());
     data.seminars.find((s) => s.id === 'sem1').links.push({ id: 'from-pc', name: 'Vom PC ergänzt', url: location.origin + '/hilfe.html' });
     const writer = await fh.createWritable();

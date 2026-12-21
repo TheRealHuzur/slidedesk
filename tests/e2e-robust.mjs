@@ -76,8 +76,7 @@ PY`);
   step('Änderung von anderem Gerät (Drive-Sync)');
   await sleep(1200);
   await page.evaluate(async () => {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo-ablage');
-    const fh = await (await root.getDirectoryHandle('SlideDESK')).getFileHandle('slidedesk.json');
+    const fh = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('demo-speicher')).getFileHandle('slidedesk.json');
     const data = JSON.parse(await (await fh.getFile()).text());
     data.seminars.push({ id: 'sem2', name: 'Vom PC zu Hause', items: [], hotkeys: {}, pause: null, protocols: [] });
     const w = await fh.createWritable(); await w.write(JSON.stringify(data)); await w.close();

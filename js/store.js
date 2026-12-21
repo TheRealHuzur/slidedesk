@@ -1,13 +1,15 @@
 // Ablage und Speicherdatei.
-// Die App bekommt einmal einen Oberordner freigegeben (z. B. "Operatives Geschäft").
-// PDFs werden nur ueber relative Pfade in diesem Ordner referenziert.
-// Einstellungen und Seminare liegen in <Oberordner>/SlideDESK/slidedesk.json.
+// Die App bekommt zwei Ordner freigegeben:
+// 1. die Ablage (z. B. "03 - Operatives Geschäft"): PDFs, nur ueber relative Pfade referenziert.
+// 2. den Speicherordner (z. B. "04 - Infrastruktur/Apps/SlideDESK"): darin direkt slidedesk.json.
+// Die Speicherdatei wird nie stillschweigend angelegt; nur createDataFile() erzeugt sie.
 
 import { debounce, uid } from './util.js';
 
 const DB = 'slidedesk';
-const DATA_DIR = 'SlideDESK';
 const DATA_FILE = 'slidedesk.json';
+/** Bis 1.3.0 lag die Speicherdatei in diesem Unterordner der Ablage. */
+const OLD_DATA_DIR = 'slidedesk';
 export const DATA_VERSION = 1;
 
 // ---------- IndexedDB fuer den Ordner-Handle (nur auf diesem Geraet) ----------
@@ -30,21 +32,25 @@ async function kv(mode, fn) {
 }
 export const kvGet = (k) => kv('readonly', (s) => s.get(k));
 export const kvSet = (k, v) => kv('readwrite', (s) => s.put(v, k));
-export const kvDel = (k) => kv('readwrite', (s) => s.delete(k));
 
 export const fsSupported = () => typeof window.showDirectoryPicker === 'function';
 
 /** Demo-Ablage im Browserspeicher (fuer Tests und zum Ausprobieren ohne Freigabe). */
 export const isDemo = () => new URLSearchParams(location.search).get('ablage') === 'demo';
 
-async function demoRoot() {
+async function demoDir(name) {
   const opfs = await navigator.storage.getDirectory();
-  return opfs.getDirectoryHandle('demo-ablage', { create: true });
+  return opfs.getDirectoryHandle(name, { create: true });
 }
 
 export async function storedRoot() {
-  if (isDemo()) return demoRoot();
+  if (isDemo()) return demoDir('demo-ablage');
   try { return (await kvGet('root')) || null; } catch { return null; }
+}
+
+export async function storedDataDir() {
+  if (isDemo()) return demoDir('demo-speicher');
+  try { return (await kvGet('dataDir')) || null; } catch { return null; }
 }
 
 /** 'granted' | 'prompt' | 'denied' */
@@ -65,7 +71,16 @@ export async function pickRoot() {
   return handle;
 }
 
-export async function forgetRoot() { await kvDel('root'); }
+/** Nur auswaehlen; gemerkt wird der Speicherordner erst nach erfolgreichem Laden (rememberDataDir). */
+export const pickDataDir = () => window.showDirectoryPicker({ id: 'slidedesk-speicher', mode: 'readwrite' });
+
+export async function rememberDataDir(handle) { if (!isDemo()) await kvSet('dataDir', handle); }
+
+/** Ist das der Ort, an dem die Speicherdatei bis 1.3.0 lag, oder die Ablage selbst? */
+export async function isOldDataPlace(root, dir) {
+  const parts = await root.resolve(dir).catch(() => null);
+  return !!parts && (parts.length === 0 || (parts.length === 1 && parts[0].toLowerCase() === OLD_DATA_DIR));
+}
 
 // ---------- Pfade ----------
 export async function fileByPath(root, path) {
@@ -108,7 +123,7 @@ export async function findPdfs(root, query, { maxDepth = 7, limit = 300, signal 
     for await (const [name, handle] of dir.entries()) {
       if (name.startsWith('.') || name.startsWith('~$')) continue;
       const p = prefix ? `${prefix}/${name}` : name;
-      if (handle.kind === 'directory') { if (name !== DATA_DIR) subs.push([handle, p]); }
+      if (handle.kind === 'directory') subs.push([handle, p]);
       else if (/\.pdf$/i.test(name) && p.toLowerCase().includes(q)) out.push(p);
       if (out.length >= limit) return;
     }
@@ -139,73 +154,88 @@ function normalizeData(d) {
   return out;
 }
 
+/** Die Speicherdatei ist nicht benutzbar. code: 'missing' | 'empty' | 'broken' */
+export class DataError extends Error {
+  constructor(code) {
+    super({
+      missing: 'Die Speicherdatei slidedesk.json wurde nicht gefunden.',
+      empty: 'Die Speicherdatei slidedesk.json ist leer.',
+      broken: 'Die Speicherdatei slidedesk.json ist beschädigt oder keine SlideDESK-Datei.',
+    }[code]);
+    this.name = 'DataError';
+    this.code = code;
+  }
+}
+
+function parseData(text) {
+  if (!text.trim()) throw new DataError('empty');
+  let d;
+  try { d = JSON.parse(text); } catch { throw new DataError('broken'); }
+  if (!d || !Array.isArray(d.seminars)) throw new DataError('broken');
+  return d;
+}
+
+async function existingFile(dir) {
+  try { return await dir.getFileHandle(DATA_FILE); } catch (e) {
+    throw e.name === 'NotFoundError' ? new DataError('missing') : e;
+  }
+}
+
+async function writeText(fh, text) {
+  const w = await fh.createWritable();
+  await w.write(text);
+  await w.close();
+}
+
+/** Einziger Weg, eine Speicherdatei anzulegen. Eine vorhandene bleibt unangetastet. */
+export async function createDataFile(dir) {
+  try { await existingFile(dir); return; } catch (e) { if (e.code !== 'missing') throw e; }
+  await writeText(await dir.getFileHandle(DATA_FILE, { create: true }), JSON.stringify(emptyData(), null, 2));
+}
+
 export class Store {
-  constructor(root) {
-    this.root = root;
+  /** dir: der freigegebene Speicherordner */
+  constructor(dir) {
+    this.dir = dir;
     this.data = emptyData();
-    this.lastWrite = 0;
+    this.unsaved = false; // letztes Speichern fehlgeschlagen
     this.saveSoon = debounce(() => this.save(), 400);
     this.saving = Promise.resolve();
   }
 
-  async dataFile(create) {
-    const dir = await this.root.getDirectoryHandle(DATA_DIR, { create });
-    return dir.getFileHandle(DATA_FILE, { create });
-  }
-
+  /** Wirft DataError, wenn die Datei fehlt, leer oder beschaedigt ist; this.data bleibt dann unveraendert. */
   async load() {
-    try {
-      const fh = await this.dataFile(false);
-      const file = await fh.getFile();
-      this.fileModified = file.lastModified;
-      const text = await file.text();
-      this.lastText = text;
-      this.data = normalizeData(JSON.parse(text || '{}'));
-    } catch (e) {
-      if (e.name === 'NotFoundError') this.data = emptyData();
-      else if (e instanceof SyntaxError) {
-        // Defekte Datei nicht ueberschreiben, sondern zur Seite legen.
-        await this.backupBroken();
-        this.data = emptyData();
-        this.loadWarning = 'Die Speicherdatei war beschädigt und wurde als Sicherung abgelegt.';
-      } else throw e;
-    }
+    const file = await (await existingFile(this.dir)).getFile();
+    const text = await file.text();
+    this.data = normalizeData(parseData(text));
+    this.fileModified = file.lastModified;
+    this.lastText = text;
+    this.unsaved = false;
     return this.data;
   }
 
-  async backupBroken() {
-    try {
-      const dir = await this.root.getDirectoryHandle(DATA_DIR);
-      const src = await (await dir.getFileHandle(DATA_FILE)).getFile();
-      const bak = await dir.getFileHandle(`slidedesk-defekt-${Date.now()}.json`, { create: true });
-      const w = await bak.createWritable();
-      await w.write(await src.text());
-      await w.close();
-    } catch (e) { console.warn(e); }
-  }
-
-  /** Prueft, ob die Datei inzwischen von einem anderen Geraet geaendert wurde (Drive-Sync). */
+  /** Prueft, ob die Datei inzwischen von einem anderen Geraet geaendert wurde (Drive-Sync). Wirft, wenn sie fehlt. */
   async changedElsewhere() {
-    try {
-      await this.saving;
-      const file = await (await this.dataFile(false)).getFile();
-      if (file.lastModified === this.fileModified) return false;
-      return (await file.text()) !== this.lastText;
-    } catch { return false; }
+    await this.saving;
+    const file = await (await existingFile(this.dir)).getFile();
+    if (file.lastModified === this.fileModified) return false;
+    return (await file.text()) !== this.lastText;
   }
 
+  /** Schreibt nur auf eine vorhandene, intakte Speicherdatei; legt nie eine neue an. */
   save() {
     this.saving = this.saving.then(async () => {
-      const fh = await this.dataFile(true);
+      const fh = await existingFile(this.dir);
+      parseData(await (await fh.getFile()).text());
       const text = JSON.stringify(this.data, null, 2);
-      const w = await fh.createWritable();
-      await w.write(text);
-      await w.close();
+      await writeText(fh, text);
       this.lastText = text;
-      this.lastWrite = Date.now();
+      this.unsaved = false;
       try { this.fileModified = (await fh.getFile()).lastModified; } catch {}
+      this.onSaved?.();
     }).catch((e) => {
-      console.error('Speichern fehlgeschlagen', e);
+      console.warn('Speichern fehlgeschlagen', e);
+      this.unsaved = true;
       this.onError?.(e);
     });
     return this.saving;

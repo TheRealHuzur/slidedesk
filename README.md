@@ -4,16 +4,17 @@ Seminar-PDFs aus PowerPoint komfortabel präsentieren. Läuft im Browser (Edge o
 
 App: https://slidedesk.wissen-und-werkzeug.de/ · Anleitung: https://slidedesk.wissen-und-werkzeug.de/hilfe.html (alt: https://therealhuzur.github.io/slidedesk/)
 
-Masterplan: Storage `50_coding/slidedesk/SlideDESK-Masterplan.md`
+Masterplan (abgeschlossen): Storage `50_coding/slidedesk/99_archiv/SlideDESK-Masterplan.md`
 
 ## Erste Schritte
 
 1. SlideDESK in Edge oder Chrome öffnen.
-2. **Ablage freigeben:** den Oberordner wählen, in dem die Seminarunterlagen liegen, z. B. „Operatives Geschäft“ im Google Drive. Beim Nachfragen „Bei jedem Besuch zulassen“ wählen.
-3. **Seminar anlegen** und PDFs hinzufügen, gern aus verschiedenen Unterordnern.
-4. **Präsentieren:** Modus wählen und auf „Präsentieren“ klicken.
+2. **Ablage freigeben:** den Oberordner wählen, in dem die Seminarunterlagen liegen, z. B. „03 - Operatives Geschäft“ im Google Drive. Beim Nachfragen „Bei jedem Besuch zulassen“ wählen.
+3. **Speicherordner freigeben:** den Ordner wählen, in dem `slidedesk.json` liegt: `Wissen und Werkzeug/04 - Infrastruktur/Apps/SlideDESK`.
+4. **Seminar anlegen** und PDFs hinzufügen, gern aus verschiedenen Unterordnern.
+5. **Präsentieren:** Modus wählen und auf „Präsentieren“ klicken.
 
-SlideDESK legt in der Ablage einen Ordner `SlideDESK/slidedesk.json` an. Darin stehen Seminare, Schnelltasten, Pausenfolien, Einstellungen und Protokolle. Liegt die Ablage im Google Drive für Desktop, ist alles auf PC und Laptop gleich. PDFs werden nur gelesen, nie verändert.
+In `slidedesk.json` stehen Seminare, Schnelltasten, Pausenfolien, Einstellungen und Protokolle. Fehlt die Datei, ist sie leer oder beschädigt, hält SlideDESK mit einer Meldung an; eine neue Datei entsteht nur nach ausdrücklicher Bestätigung. Liegen beide Ordner im Google Drive für Desktop, ist alles auf PC und Laptop gleich. PDFs werden nur gelesen, nie verändert.
 
 ## Links für das Seminar
 
@@ -21,7 +22,7 @@ Im Bereich **Links** über **+ Link hinzufügen** einen eigenen Namen und die vo
 
 In der Seminarverwaltung öffnet ein Klick auf den Namen die Website in einem neuen Browser-Tab bzw. gemäß Browsereinstellung. Während einer Zwei-Bildschirm-Präsentation öffnet die Website **auf dem Laptop** in einem eigenen Fenster und wird dort bedient; der Beamer zeigt ein Live-Bild des Laptop-Bildschirms (Bildschirmübertragung des Browsers) und bleibt im Vollbild. Beim ersten Link je Präsentation fragt der Browser, was geteilt wird: „Gesamter Bildschirm“ und den Laptop wählen.
 
-Kommt die Referentenansicht nach vorn (anklicken, Alt + Tab, **Zurück zu Folien**), zeigt der Beamer sofort wieder dieselbe Folie; eine vorgehörte Folie bleibt erhalten. Ein erneuter Linkklick holt das noch offene Website-Fenster samt Navigation nach vorn; Website-Fenster behalten dafür die Verbindung zu SlideDesk (Opener). Schließen des Website-Fensters oder „Freigabe beenden“ in der Browserleiste schalten ebenfalls auf die Folie zurück. In der Referentenansicht ist dieselbe Linkliste verfügbar und bearbeitbar. Die Links werden mit dem Seminar gespeichert und über die vorhandene Ablage synchronisiert. Eine Browser-Erweiterung ist nicht nötig. Pop-ups müssen für SlideDesk erlaubt sein. Die Zeit mit einer externen Website wird nicht als zusätzlich gezeigte PDF-Zeit protokolliert. Bei einem Online-Webinar den Präsentationsbildschirm teilen.
+Kommt die Referentenansicht nach vorn (anklicken, Alt + Tab, **Zurück zu Folien**), zeigt der Beamer sofort wieder dieselbe Folie; eine vorgehörte Folie bleibt erhalten. Ein erneuter Linkklick holt das noch offene Website-Fenster samt Navigation nach vorn; Website-Fenster behalten dafür die Verbindung zu SlideDesk (Opener). Schließen des Website-Fensters oder „Freigabe beenden“ in der Browserleiste schalten ebenfalls auf die Folie zurück. In der Referentenansicht ist dieselbe Linkliste verfügbar und bearbeitbar. Die Links werden mit dem Seminar gespeichert und über die Speicherdatei synchronisiert. Eine Browser-Erweiterung ist nicht nötig. Pop-ups müssen für SlideDesk erlaubt sein. Die Zeit mit einer externen Website wird nicht als zusätzlich gezeigte PDF-Zeit protokolliert. Bei einem Online-Webinar den Präsentationsbildschirm teilen.
 
 ## Präsentationsmodi
 
@@ -68,7 +69,7 @@ Einfach aus PowerPoint an dieselbe Stelle exportieren. SlideDESK erkennt die ge�
 npm install && npm run vendor   # PDF.js und Schrift nach vendor/ kopieren
 npm run build                   # assets.json neu erzeugen (nach jeder Änderung)
 npm start                       # lokal unter http://localhost:8080
-npm test                        # Browsertests (Playwright, headless Chromium, acht Suiten)
+npm test                        # Browsertests (Playwright, headless Chromium, neun Suiten)
 ```
 
 Für die Browsertests werden Python mit ReportLab (`python3 -m pip install reportlab`) und Chromium (`npx playwright install chromium`) benötigt. Playwright wird über die Entwicklungsabhängigkeiten installiert.
@@ -82,7 +83,7 @@ Veröffentlichung: Bei jedem Push auf `main` baut GitHub Actions die Seite (`.gi
 | Datei | Inhalt |
 |---|---|
 | `js/main.js` | Verwaltung: Ablage, Seminare, Ablauf, Schnelltasten, Pausenfolien, Protokoll, Einstellungen |
-| `js/store.js` | Ordnerfreigabe, Pfade, Speicherdatei |
+| `js/store.js` | Freigabe von Ablage und Speicherordner, Pfade, Speicherdatei |
 | `js/pdfs.js` | PDFs laden, rendern, Miniaturen, Volltext, Vorab-Rendern |
 | `js/show.js` | Ablauf einer Präsentation: Position, Vorhören, Pause, Zoom, Schnelltasten, Protokoll, Tasten |
 | `js/views.js` | Bühne und Referentenansicht |
