@@ -13,7 +13,7 @@ import { linksPanel } from './links.js';
 
 const d = document;
 const $app = d.getElementById('app');
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 
 // ---------- Theme ----------
 function getTheme() { try { return localStorage.getItem('sd-theme') || 'dark'; } catch { return 'dark'; } }
@@ -119,7 +119,7 @@ class App {
     this.renderShellless(
       h(d, 'h1', 'Speicherordner freigeben'),
       h(d, 'p', 'Die Speicherdatei slidedesk.json mit deinen Seminaren und Einstellungen liegt getrennt von den Seminarunterlagen. Wähle den Ordner, in dem sie liegt:'),
-      h(d, 'p', h(d, 'strong', 'Wissen und Werkzeug › 04 - Infrastruktur › Apps › SlideDESK')),
+      h(d, 'p', h(d, 'strong', 'Wissen und Werkzeug › 04 - Infrastruktur › 01 Apps › SlideDESK')),
       h(d, 'p.muted', `Deine PDF-Ablage „${root.name}“ bleibt, wie sie ist. Die Freigabe ist auf jedem Gerät einmal nötig.`),
       err ? h(d, 'p.error', err) : null,
       h(d, 'div.welcome-actions', btn('Speicherordner wählen', () => this.chooseData(root), 'primary big'),
@@ -152,7 +152,7 @@ class App {
       h(d, 'p.error', e.code === 'missing' ? `Im Ordner „${dir.name}“ liegt keine slidedesk.json.` : e.message),
       h(d, 'p', 'SlideDESK ist deshalb nicht gestartet und hat nichts verändert.'),
       h(d, 'p.muted', e.code === 'missing'
-        ? 'Prüfe, ob Google Drive läuft und fertig synchronisiert hat und ob es der richtige Ordner ist: Wissen und Werkzeug › 04 - Infrastruktur › Apps › SlideDESK.'
+        ? 'Prüfe, ob Google Drive läuft und fertig synchronisiert hat und ob es der richtige Ordner ist: Wissen und Werkzeug › 04 - Infrastruktur › 01 Apps › SlideDESK.'
         : 'Warte, bis Google Drive fertig synchronisiert hat, und prüfe dann erneut. Hilft das nicht, stelle auf drive.google.com über „Versionen verwalten“ eine frühere Fassung der Datei wieder her.'),
       h(d, 'div.welcome-actions',
         btn('Erneut prüfen', () => this.start(dir), 'primary big'),

@@ -10,7 +10,7 @@ Masterplan (abgeschlossen): Storage `50_coding/slidedesk/99_archiv/SlideDESK-Mas
 
 1. SlideDESK in Edge oder Chrome öffnen.
 2. **Ablage freigeben:** den Oberordner wählen, in dem die Seminarunterlagen liegen, z. B. „03 - Operatives Geschäft“ im Google Drive. Beim Nachfragen „Bei jedem Besuch zulassen“ wählen.
-3. **Speicherordner freigeben:** den Ordner wählen, in dem `slidedesk.json` liegt: `Wissen und Werkzeug/04 - Infrastruktur/Apps/SlideDESK`.
+3. **Speicherordner freigeben:** den Ordner wählen, in dem `slidedesk.json` liegt: `Wissen und Werkzeug/04 - Infrastruktur/01 Apps/SlideDESK`.
 4. **Seminar anlegen** und PDFs hinzufügen, gern aus verschiedenen Unterordnern.
 5. **Präsentieren:** Modus wählen und auf „Präsentieren“ klicken.
 

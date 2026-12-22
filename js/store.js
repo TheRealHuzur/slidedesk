@@ -1,7 +1,7 @@
 // Ablage und Speicherdatei.
 // Die App bekommt zwei Ordner freigegeben:
 // 1. die Ablage (z. B. "03 - Operatives Geschäft"): PDFs, nur ueber relative Pfade referenziert.
-// 2. den Speicherordner (z. B. "04 - Infrastruktur/Apps/SlideDESK"): darin direkt slidedesk.json.
+// 2. den Speicherordner (z. B. "04 - Infrastruktur/01 Apps/SlideDESK"): darin direkt slidedesk.json.
 // Die Speicherdatei wird nie stillschweigend angelegt; nur createDataFile() erzeugt sie.
 
 import { debounce, uid } from './util.js';

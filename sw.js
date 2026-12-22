@@ -1,4 +1,4 @@
-// App-Stand: 05b2fc06089d
+// App-Stand: 4603b759f941
 // Service Worker: haelt die App fuer den Offline-Betrieb vor.
 // Die Dateiliste und Version stehen in assets.json (erzeugt mit scripts/build-assets.mjs).
 // CMaps (nur fuer seltene Schriften noetig) werden bei Bedarf nachgeladen und dann ebenfalls gespeichert.

@@ -6,7 +6,7 @@ import { chromium, server, BASE, SHOTS, ablageFiles, watch, sleep } from './help
 
 const ABLAGE = 'drive/03 - Operatives Geschäft';
 const ALT = ABLAGE + '/SlideDESK';
-const NEU = 'drive/04 - Infrastruktur/Apps/SlideDESK';
+const NEU = 'drive/04 - Infrastruktur/01 Apps/SlideDESK';
 const DATEI = '/slidedesk.json';
 const step = (s) => console.log('·', s);
 
@@ -164,7 +164,7 @@ try {
   assert.match(await page.textContent('.content'), /Speicherdatei: „SlideDESK\/slidedesk\.json“/);
 
   step('Falscher Ordner in den Einstellungen: zurück zum bisherigen');
-  await willPick(page, 'drive/04 - Infrastruktur/Apps');
+  await willPick(page, 'drive/04 - Infrastruktur/01 Apps');
   await page.click('text=Anderen Speicherordner wählen');
   await titel(page, 'Speicherdatei nicht gefunden');
   await page.click('text=Zurück zum bisherigen Ordner');
